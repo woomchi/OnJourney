@@ -1,193 +1,64 @@
-# OnJourney 전체 API 호출 및 캐싱 아키텍처
+# API 호출 및 캐시 아키텍처 구현 기준서
 
-OnJourney 애플리케이션의 **클라이언트(React/Zustand/TanStack Query) $\rightarrow$ 서버(Next.js App Router) $\rightarrow$ 외부 서비스(ODsay, Naver NCP, 서울시 열린데이터, TAGO, Supabase)** 간의 전체 API 통합 체계 및 다층 캐시 계층 시스템입니다.
+> 이 문서는 현재 라우트와 서비스 구현을 요약합니다. 모든 기능이 동일한 캐시 계층이나 실패 대체 동작을 사용하는 것은 아닙니다.
+> 구현 확인 기준: 2026-12-30
 
----
-
-## 1. 전체 서비스 API 및 계층 구조
-
-```mermaid
-graph TD
-    subgraph Layer1 [1. Client-Side Layer]
-        UI[UI Components / MapArea / Timeline]
-        Zustand[Zustand Store<br/>useJourneyStore<br/>- LocalStorage Persistence]
-        RQ[TanStack Query Cache<br/>- idb-keyval IndexedDB 영속화<br/>- staleTime: 30분, gcTime: 1시간]
-    end
-
-    subgraph Layer2 [2. Next.js Server API Routes]
-        PublicRoute["/api/directions/public"]
-        CarRoute["/api/directions/car"]
-        WalkDetailRoute["/api/directions/walk-detail"]
-        WaypointsRoute["/api/directions-waypoints"]
-        SubwayRoutes["/api/subway/* (realtime / positions / total)"]
-        BusRoutes["/api/bus/* & /api/realtime/bus/*"]
-    end
-
-    subgraph Layer3 [3. Server Caching & Services]
-        ServerCache["Next.js Cache Layer<br/>unstable_cache / Fetch Cache<br/>- 동적 TTL: 낮 4h / 밤 30m / 대중교통 1h"]
-        MemoryCache["In-Memory & Persistent Cache<br/>- LruTtlCache (정류소/노선 메타)<br/>- subwayCacheService (15s 워커 공유)<br/>- busRoutePersistentCache (30일 파일)"]
-        DirectionsOrch["directionsOrchestrator.ts"]
-        PublicService["publicTransitService.ts"]
-        WalkService["odsayWalkingService.ts"]
-        SubwayService["subwayTotalRealtimeService.ts"]
-        BusService["busRealtimeService.ts / TagoBusService.ts"]
-    end
-
-    subgraph Layer4 [4. External Providers & Database]
-        ODsay["ODsay API<br/>- 대중교통 경로 & ODsay maasRP 도보 궤적"]
-        NaverNCP["Naver NCP API<br/>- 자동차 실시간 경로 Directions 5"]
-        OpenData["공공 데이터 API<br/>- 서울시 지하철 열차위치 & TAGO 버스"]
-        Supabase["Supabase DB & Auth<br/>- 여정 및 장소 데이터"]
-    end
-
-    UI --> Zustand
-    UI --> RQ
-    RQ -->|대중교통 요청| PublicRoute
-    RQ -->|차량/도보 요청| CarRoute
-    RQ -->|도보 상세 선형 요청| WalkDetailRoute
-    UI -->|경유지 최적길| WaypointsRoute
-    UI -->|실시간 지하철| SubwayRoutes
-    UI -->|실시간 버스| BusRoutes
-    UI -->|여정 직접 동기화 (RLS)| Supabase
-
-    PublicRoute --> PublicService
-    CarRoute --> DirectionsOrch
-    WalkDetailRoute --> WalkService
-    WaypointsRoute --> DirectionsOrch
-    SubwayRoutes --> SubwayService
-    BusRoutes --> BusService
-
-    PublicService --> ServerCache
-    DirectionsOrch --> ServerCache
-    WalkService --> ServerCache
-    SubwayService --> MemoryCache
-    BusService --> MemoryCache
-
-    ServerCache -->|Miss| ODsay
-    ServerCache -->|Miss| NaverNCP
-    MemoryCache -->|Miss| OpenData
-```
-
----
-
-## 2. 3단계 다중 캐시 계층 (3-Tier Caching System)
-
-외부 API 비용 절감, TPS 한도(ODsay 1,000회/일 등) 보호, 그리고 빠른 사용자 반응속도를 위해 **클라이언트 - 서버 - 인메모리/영속 캐시**의 3단계 계층을 구성하고 있습니다.
+## 1. 요청 흐름
 
 ```mermaid
 flowchart LR
-    subgraph L1 [Tier 1: Client UI Cache]
-        direction TB
-        C1[Zustand Store] --- C2[TanStack Query Cache]
-        C1Note[여정 상태 & LocalStorage]
-        C2Note[IndexedDB 영속화<br/>staleTime: 30분, gcTime: 1시간]
-    end
+    Client[Next.js UI / TanStack Query / Zustand]
+    Routes[Next.js API Routes]
+    Services[도메인 서비스]
+    Cache[기능별 캐시]
+    Providers[Kakao / Naver / ODsay / 공공 API / Supabase]
 
-    subgraph L2 [Tier 2: Server-Side Cache]
-        direction TB
-        S1[unstable_cache] --- S2[Next.js Fetch Cache] --- S3[LruTtlCache & File Cache]
-        S1Note[ODsay 대중교통/도보 1시간<br/>(3시간 버킷 그룹 키)]
-        S2Note[네이버 NCP 차량 경로<br/>(낮 4시간 / 밤 30분 동적 TTL)]
-        S3Note[지하철 15초 워커 공유<br/>버스 노선 30일 파일 영속]
-    end
-
-    subgraph L3 [Tier 3: Fallback System]
-        F1[수학적 기하 추론 & 안전 모드]
-        F1Note[Haversine 공식 기반 예상 경로<br/>isEstimated: true 플래그]
-    end
-
-    Request([경로/교통 요청]) --> L1
-    L1 -- Cache Hit (30분 이내) --> Render[즉시 UI 렌더링]
-    L1 -- Cache Miss --> L2
-    L2 -- Cache Hit --> L1
-    L2 -- Cache Miss --> External[외부 API 호출]
-    External -- 장애 / Quota 초과 --> L3 --> Render
-    External -- 성공 --> L2
+    Client --> Routes --> Services --> Cache
+    Cache --> Providers
+    Services --> Providers
 ```
 
----
+라우트는 입력 검증과 응답 구성을 담당하고, 외부 서비스 호출과 도메인 처리는 `src/lib/services/`, `src/lib/transit/`, `src/lib/infrastructure/`에 나뉘어 있습니다. 검증 및 응답 방식은 라우트마다 다르며 API 호출마다 캐시와 오류 처리도 다르므로 아래 표를 서비스별 기준으로 사용합니다.
 
-## 3. 기능별 API 호출 및 캐싱 명세표
+## 2. 주요 라우트와 실제 제공자
 
-| 기능 | 클라이언트 API / 훅 | 서버 라우트 / 서비스 | 캐시 수단 & 유효기간 (`TTL`) | 주요 제공자 | 실패 시 예외 처리 |
-|---|---|---|---|---|---|
-| **대중교통 경로** | `useSegmentDirection`<br/>`fetchPublicDirectionsApi` | `/api/directions/public`<br/>`publicTransitService.ts` | **Client**: TanStack Query (30분)<br/>**Server**: `unstable_cache` (1시간, 3시간 버킷 키) | ODsay API (maasRP) | Circuit Breaker ➡️ Fallback 대중교통 경로 |
-| **차량 경로** | `useSegmentDirection`<br/>`fetchCarWalkDirectionsApi` | `/api/directions/car`<br/>`carRouteService.ts` | **Client**: TanStack Query (30분)<br/>**Server**: `fetch` revalidate (낮 4h / 밤 30m 동적 TTL) | Naver NCP Driving v1 | Fallback 차량 경로 추산 (`calculateCarFallback`) |
-| **도보 상세 경로** | `useAlternativeRoutes`<br/>`fetchWalkDetailRouteApi` | `/api/directions/walk-detail`<br/>`odsayWalkingService.ts` | **Client**: TanStack Query (30분)<br/>**Server**: `unstable_cache` (1시간) | ODsay maasRP | Fallback 도보 경로 (`walkFallbackService.ts`) |
-| **경유지 최적 경로** | `useDirectionsWaypoints` | `/api/directions-waypoints`<br/>`directionsWaypointsService.ts` | **Server**: `fetch` revalidate (1시간) | Naver NCP Driving v1 | 기본 직렬 연결 및 에러 메시지 반환 |
-| **실시간 지하철** | `useRealtimeTransit`<br/>`useSubwayLinePositions` | `/api/subway/*`<br/>`subwayCacheService.ts` | **Server**: `unstable_cache` (**15초 TTL** 워커 공유) | 서울시 열린데이터광장 | 직전 스냅샷 메모리 반환 (`lastKnownPositionsMap`) |
-| **실시간 버스** | `useRealtimeTransit`<br/>`useBusLinePositions` | `/api/bus/*`<br/>`busPositionService.ts` | **Memory**: `LruTtlCache` (노선/위치 인메모리)<br/>**Disk**: `busRoutePersistentCache.ts` (30일 파일) | TAGO / 경기도 / 부산 / 인천 / 대전 API | 타 지역 API 이중 조회 및 캐시 데이터 반환 |
-| **장소 검색** | `usePlaceSearch` | `/api/places`<br/>`placesService.ts` | **Client**: 300ms 디바운스<br/>**Server**: `unstable_cache` (인기도 카운트 캐시) | 카카오 로컬 API | 빈 결과 반환 |
-| **여정 CRUD** | `useJourneys`<br/>`useJourney` | Supabase SDK 직접 연동<br/>`src/lib/journeys/index.ts` | **Client**: TanStack Query + Zustand (LocalStorage) | Supabase (RLS) | 로컬 스토리지 임시 보존 |
+| 라우트 | 서비스 및 제공자 | 현재 캐시·대체 동작 |
+| --- | --- | --- |
+| `/api/directions/public` | `kakaoTransitService` → Kakao Transit | `unstable_cache` 1시간. 좌표는 소수점 4자리로 정규화. 경로 없음은 빈 결과, 일시 오류는 예외 처리 |
+| `/api/directions/car` | `directionsOrchestrator` → Naver Directions 5 (차량), Kakao Walking (도보) | 차량 fetch 캐시 4시간/30분 동적 TTL. 도보는 `unstable_cache` 1시간. API 실패 시 예상 경로/직선 경로 fallback |
+| `/api/directions/walk-detail` | Kakao Walking | `unstable_cache` 1시간 |
+| `/api/directions/intercity` | ODsay 장거리 경로 | 60km 이상 또는 도서 지역 조건. 메모리 + 로컬 파일 14일 캐시, ODsay 일일 25회 가드 |
+| `/api/directions-waypoints` | Naver Directions 5 경유지 경로 | Next.js fetch 캐시 1시간 |
+| `/api/subway/total` | 서울시 전역 실시간 도착 정보 | Upstash Redis → Single-Flight → `unstable_cache`, 각각 15초 TTL |
+| `/api/subway/positions` | 서울시 실시간 위치 및 지역별 시간표 서비스 | 수도권 열차 위치는 위와 같은 15초 캐시. 지역별 시간표는 별도 서비스/정적 데이터 |
+| `/api/subway/realtime` | 서울시 단일 역 도착 정보 | 응답은 `no-store`; 전역 Redis 캐시 경로와 동일하지 않음 |
+| `/api/bus/positions` | `BusPositionService` 및 지역별 버스 서비스 | 인메모리 LRU, 일부 정적 노선 파일 캐시. 대구 서비스는 선택적으로 Redis L2 사용 |
+| `/api/realtime/bus/[region]/[stationId]` | `RealtimeTransitService` 및 지역별 제공자 | 지역 서비스별로 다름. 대구 도착/노선 데이터는 L1 메모리 + Redis L2, 모든 지역 공통 Redis는 아님 |
+| `/api/places` | Kakao Local 및 `placesService` | 장소 검색 fetch 캐시 30초, 인기도 집계 `unstable_cache` 600초 |
+| `/api/transit/schedule` | `intercityTransitScheduleService` | 열차/버스 운행 시간표 조회는 비활성 응답. 좌표가 제공되면 ODsay로 첫 구간 경로만 조회할 수 있음 |
 
----
+## 3. 캐시 계층
 
-## 4. API 에러 핸들링 & Fallback 메커니즘
+### 클라이언트
 
-```mermaid
-stateDiagram-v2
-    [*] --> Request: API 요청 발생
-    Request --> ServerRoute: Next.js API Route 수신
-    ServerRoute --> CircuitBreaker: CircuitBreaker.execute()
-    
-    state CircuitBreaker {
-        [*] --> CheckState
-        CheckState --> CBOpen: OPEN 상태 (장애 중)
-        CheckState --> CBClose: CLOSED / HALF_OPEN
-        CBOpen --> FailFast: 0ms 즉시 차단
-        CBClose --> RateLimiter: 작업 실행
-    }
+TanStack Query 기본값은 `staleTime` 30분, `gcTime` 1시간이며 IndexedDB에 성공한 쿼리를 영속화합니다. 실시간 버스·지하철, 노선 위치, 시간표 쿼리는 IndexedDB 영속화 대상에서 제외됩니다. 개별 훅은 기본값을 재정의할 수 있습니다.
 
-    state RateLimiter {
-        [*] --> TokenCheck
-        TokenCheck --> QueueWait: 토큰 부족 (TPS 초과)
-        TokenCheck --> AcquireToken: 토큰 여유
-        QueueWait --> TokenCheck: 큐 대기 후 보충 시 실행
-        AcquireToken --> OdsayAdapter: API 요청 위임
-    }
+### 서버 및 외부 캐시
 
-    state OdsayAdapter {
-        [*] --> Fetch
-        Fetch --> ParseFake200: 응답 수신 (HTTP 200 OK)
-        ParseFake200 --> ThrowStandardError: 본문 내 에러 발견 (ApiKeyAuthFailed 등)
-        ParseFake200 --> ReturnData: 정상 데이터
-        ThrowStandardError --> CBFailure: 도메인 표준 예외 throw
-    }
+- Next.js `unstable_cache` 및 `fetch` 캐시는 길찾기, 장소 검색 등 서비스별로 사용하며 TTL은 서로 다릅니다.
+- `LruTtlCache`는 버스 위치·노선 데이터 등 일부 서비스의 프로세스 내 캐시입니다.
+- 버스 노선 및 시외 경로에는 로컬 파일 기반 캐시도 존재합니다. 이는 인스턴스 간 공유 캐시가 아닙니다.
+- Upstash Redis는 현재 지하철 전역 도착/열차 위치와 대구 버스 일부 데이터에서만 사용됩니다. 환경변수가 없거나 Redis 요청이 실패하면 해당 서비스는 Redis 미스 경로로 진행합니다.
 
-    ReturnData --> ClientRender: 정상 데이터 응답 (success: true)
-    FailFast --> FallbackGen: Fallback 실행
-    CBFailure --> FallbackGen: Fallback 실행
+따라서 프로젝트 전체를 “클라이언트 → 서버 → Redis”의 공통 3단계 캐시로 설명하지 않습니다. 각 서비스 표의 실제 구성을 기준으로 합니다.
 
-    state FallbackGen {
-        [*] --> SetFlag
-        SetFlag --> EstimatePath: isEstimated: true 플래그 주입
-        EstimatePath --> SendFallback: Haversine/대안 경로 응답
-    }
+## 4. ODsay 및 캐시 무효화 유의사항
 
-    SendFallback --> ClientWarning: UI에 경고 표시 ("예상 경로")
-```
+- 일반 대중교통 경로는 Kakao Transit을 사용합니다. ODsay 장거리 경로는 `/api/directions/intercity`에서 조건부로 사용하며, 버스 노선 메타데이터 조회에도 ODsay 어댑터가 사용됩니다.
+- ODsay 쿼터 가드는 프로세스 메모리와 로컬 파일에 저장되므로 서버리스 인스턴스 전체의 원자적·공유 카운터가 아닙니다.
+- `/api/admin/revalidate`는 Next.js 캐시 태그만 무효화합니다. Redis, 인메모리, 로컬 파일 캐시를 삭제하는 기능은 아닙니다.
+- 열차·버스 시간표 데이터는 ODsay에서 조회하지 않습니다. 자세한 ODsay 경계는 [odsay_api_architecture.md](./odsay_api_architecture.md)를 참고합니다.
 
----
+## 5. 클라이언트 데이터 및 여정 저장
 
-## 5. 캐시 정밀도(Rounding) 및 TTL 전략
-
-### 5.1. 캐시 파편화 방지 및 좌표 정밀도
-- **대중교통 (ODsay)**:
-  - 위도 및 경도 좌표를 **소수점 4자리 반올림(`toFixed(4)`)**(약 11m 반경)으로 정규화합니다.
-  - `toKstCacheKeyGroup(departureTime)`을 통해 **KST 기준 3시간 단위 버킷 그룹 키(`yyyyMMdd_gN`)**로 묶어 분 단위 캐시 파편화를 방지합니다.
-- **차량 경로 (Naver NCP)**:
-  - 교차로, 진출입로 등 실제 정밀 도로망 안내를 위해 좌표를 **소수점 6자리(`roundCoord(val, 6)`)**(약 0.1m 정밀도)로 유지합니다.
-
-### 5.2. 시간대별 동적 TTL 전략 (`timeUtils.ts`)
-- **차량 경로 (`getCacheDuration`)**:
-  - **낮 시간대 (06:00 ~ 23:00)**: **4시간 (`14400초`)** — 도로망과 주요 교통 흐름의 안정적 재사용
-  - **밤 시간대 (23:00 ~ 06:00)**: **30분 (`1800초`)** — 심야 도로 공사 및 교통 변화 반영
-- **대중교통 경로**:
-  - `revalidate: 3600` (**1시간**) 고정 + 3시간 시간 버킷 결합
-- **지하철/버스 실시간 데이터**:
-  - 지하철 도착/열차 위치: `revalidate: 15` (**15초**) 워커 공유 캐시
-  - 버스 정류소 노선 목록: 정적 인프라 데이터이므로 **30일 로컬 파일시스템 영속 캐시**
-
-### 5.3. 캐시 무효화 및 에러 우회 전략
-- **온디맨드 재검증 API**: `/api/admin/revalidate`를 통해 관리자 키(`ADMIN_SECRET_KEY`) 인증 후 Next.js 태그 기반 캐시를 즉시 수동 무효화할 수 있습니다.
-- **일시 에러 (5xx, 429, API Key 오류, Circuit Open)**: 일시적 오류 발생 시 캐시 내부에서 예외를 throw하여 `unstable_cache`가 실패 결과를 영구 캐싱하지 않도록 방지합니다.
+여정 및 인증 데이터는 Supabase와 RLS를 사용하며, 클라이언트 상태는 Zustand 스토어에서 관리합니다. 여정 데이터 영속화와 API 캐시는 서로 다른 저장 경로이므로 동일한 캐시로 취급하지 않습니다.

@@ -12,10 +12,10 @@ docs/
 ├── README.md                        ← 본 문서 (인덱스)
 │
 ├── 📐 architecture/  (아키텍처 & 기술 분석)
-│   ├── full_api_and_cache_architecture.md   ← 전체 API 호출 및 캐싱 아키텍처
-│   ├── redis_cache_expansion_report.md      ← Redis 분산 캐시 전수검사 및 확장 로드맵 보고서 ⭐
-│   ├── odsay_api_architecture.md            ← ODsay API 서킷 브레이커 & 캐시 구조
-│   └── naver_map_guide.md                   ← 네이버 지도 React 최적화 수칙 & 무한 루프 분석
+│   ├── full_api_and_cache_architecture.md   ← API 호출 및 캐시 구현 기준서
+│   ├── odsay_api_architecture.md            ← ODsay 연동 구현 기준서
+│   ├── naver_map_guide.md                   ← 네이버 지도 React 구현 기준서
+│   └── archive/                             ← 이전 아키텍처 문서와 Redis 확장 계획
 │
 ├── 🧮 algorithm/  (알고리즘 & 로직 설계)
 │   ├── place_search_engine_v3.md         ← 장소 검색 엔진 구현 기준서
@@ -50,16 +50,15 @@ docs/
 ## 📐 아키텍처 & 기술 분석 (`docs/architecture/`)
 
 ### [full_api_and_cache_architecture.md](./architecture/full_api_and_cache_architecture.md)
-클라이언트(React/Zustand/TanStack Query) → 서버(Next.js App Router) → 외부 서비스(ODsay, Naver NCP, Supabase) 간의 전체 API 통합 체계 및 3단계 캐시 계층 구조.
-
-### [redis_cache_expansion_report.md](./architecture/redis_cache_expansion_report.md) ⭐ 최신
-**Redis 분산 캐시 전수검사 및 확장 로드맵 보고서** — 프로젝트 전반의 API 및 쿼리 파이프라인을 전수검사하여 서버리스 환경에서의 캐시 취약점(로컬 파일 휘발, 인메모리 미공유, 쿼터 초과)을 진단하고, 우선순위별(P0/P1/P2) Redis 적용 대상 및 키/TTL 표준 규격을 정리한 마이그레이션 기술 보고서.
+현재 API 라우트, 서비스 제공자, 실제 캐시 계층과 각 서비스별 fallback 동작을 기록한 구현 기준서. Redis가 전체 기능에 공통 적용된 것으로 간주하지 않습니다.
 
 ### [odsay_api_architecture.md](./architecture/odsay_api_architecture.md)
-ODsay API 기반 대중교통 경로 조회에서 Rate Limiter, 서킷 브레이커, OdsayAdapter(에러 변환), 2단계 캐싱의 전체 작동 흐름.
+ODsay 장거리 경로·버스 메타데이터 호출, 비활성화된 시간표 조회, 쿼터 가드와 실제 보호 장치 범위를 정리한 구현 기준서.
 
 ### [naver_map_guide.md](./architecture/naver_map_guide.md)
-**두 문서 통합** — React 환경 네이버 지도 렌더링 최적화 수칙 (useRef 활용, 애니메이션 분리, fitBounds 패턴) + `MapArea.tsx`에서 실제 발생한 무한 루프 원인 분석 및 수정 방향.
+`react-naver-maps`의 지도 인스턴스, SDK 이벤트 리스너 정리, `useMapCamera`의 카메라 제어 패턴을 정리한 구현 기준서.
+
+이전 아키텍처 설명과 2026년 9월 Redis 확장 계획은 [`architecture/archive/`](./architecture/archive/)에 보존합니다. 아카이브 문서는 당시의 분석·계획이며 현재 구현 기준으로 사용하지 않습니다.
 
 ---
 

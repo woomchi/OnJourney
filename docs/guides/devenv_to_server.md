@@ -1,6 +1,8 @@
-# 🚀 On-Journey 개인 개발 & 배포 가이드라인
+# 🗄️ [Archived] On-Journey 이전 개발·배포 절차
 
-운영 중인 실제 서비스(Production)의 안정성을 유지하면서, 안전하게 새로운 기능을 테스트하고 배포하기 위한 Git Workflow 문서입니다.
+> **보관된 참고 문서입니다.** 당시 사용하던 `devtest` / `main` 및 Vercel 배포 절차를 기록합니다. 프로젝트는 2026-09-21 개발 종료(Archived) 상태이며, 현재 해당 브랜치·Preview URL·Production 배포가 유지되고 있다고 보장하지 않습니다. 예전 절차의 브랜치 표기도 `dev`와 `devtest`가 혼재하므로, 실제 배포 전에는 저장소와 Vercel 설정을 별도로 확인하세요.
+
+이 문서는 과거 개인 개발 과정에서 사용한 Git 기반 개발 및 배포 흐름을 보존합니다.
 
 ---
 
@@ -8,8 +10,8 @@
 
 | 브랜치명 | Vercel 환경 | 역할 및 특징 |
 |---|---|---|
-| **`main`** | **Production (운영)** | 실제 사용자가 접속하는 서버. **완벽하게 검증된 코드만 배포**됩니다. |
-| **`dev`** | **Preview (미리보기)** | 개인 개발 및 테스트용 서버. 푸시 시 독립된 임시 URL이 생성됩니다. |
+| **`main`** | 당시 Production 배포 브랜치 | 당시 사용자용 배포에 연결된 브랜치. 현재 Production 연결 여부는 확인되지 않았습니다. |
+| **`dev` / `devtest`** | 당시 Preview 브랜치 | 개발·테스트용 Preview에 사용했던 브랜치 이름. 현재 설정은 확인되지 않았습니다. |
 
 ---
 
@@ -38,8 +40,8 @@ npm run dev
 
 ---
 
-### Step 3. `dev` 브랜치 푸시 및 Preview URL 테스트 (안전 검증)
-수정한 코드를 `dev` 브랜치에 올립니다. 운영 서버(`main`)에는 아무런 영향을 주지 않습니다.
+### Step 3. 개발 브랜치 푸시 및 Preview URL 테스트 (과거 절차)
+당시에는 개발 브랜치에 푸시해 Preview를 확인했습니다. 현재 브랜치 환경 설정과 동일하다고 가정하지 마세요.
 
 ```bash
 # 변경 사항 저장
@@ -57,8 +59,8 @@ git push origin devtest
 
 ---
 
-### Step 4. `main` 브랜치 병합 및 정식 배포 (Production)
-Preview URL에서 에러가 없고 모든 기능이 완벽히 작동하는 것을 확인했다면, `main` 브랜치로 가져와 실제 사이트에 반영합니다.
+### Step 4. `main` 병합 및 Production 배포 (과거 절차)
+당시에는 Preview 확인 후 `main`에 병합해 배포했습니다. 현재 Production 배포가 활성화되어 있는지 먼저 확인하세요.
 
 ```bash
 # 1. main 브랜치로 이동
@@ -67,7 +69,7 @@ git checkout main
 # 2. devtest 브랜치에서 완성한 코드 병합
 git merge devtest
 
-# 3. main 브랜치 푸시 (🚀 실제 라이브 서비스 자동 업데이트!)
+# 3. main 푸시 (당시 Vercel 설정에 따라 배포 트리거)
 git push origin main
 
 # 4. 다음 작업을 위해 다시 devtest 브랜치로 복귀

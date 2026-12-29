@@ -11,6 +11,8 @@
 ![React Query](https://img.shields.io/badge/TanStack_Query-v5-ff4154?logo=reactquery)
 ![Status](https://img.shields.io/badge/status-Archived-lightgrey)
 
+> 개인 프로젝트 · 최종 기능 개발: **2026-09-21 (Phase 13)** · 현재 상태: **개발 종료 (Archived)**
+
 > 개발 과정과 기술적 의사결정, 마무리 회고는 [`docs/history/retrospective.md`](./docs/history/retrospective.md)에 기록되어 있습니다.
 
 ---
@@ -97,7 +99,12 @@ ODsay 무료 플랜 한도 내에서 데이터 신선도를 유지하기 위해 
 | 7 | 07-28 | 시간대별 캐시 전략, departureTime 파라미터 |
 | 8 | 07-29 ~ 08-12 | ODsay 멀티모달 통합, Circuit Breaker, TMAP 도보, @dnd-kit 전환, 지형 분류 |
 | 9 | 08-13 ~ 08-19 | SubwayMessageParser, TimeOffsetManager, 검색 엔진 v3, 부산/인천/대전 버스 |
-| 10 | 08-26 ~ 08-28 | 대규모 리팩토링, URL 상태 관리, 여정 공유, **개발 종료** |
+| 10 | 08-26 ~ 08-28 | 대규모 리팩토링, URL 상태 관리, 여정 공유, **1차 개발 마무리** |
+| 11 | 09-18 | 부산 307번 버스 상·하행 정류소 위상 매칭 |
+| 12 | 09-19 | 대구·대경선 및 지역 도시철도 시간표/도착 정보 확장 |
+| 13 | 09-20 ~ 09-21 | 노선 뷰·지도 UI 보강, 도보 길찾기 복구, **최종 기능 개발** |
+
+Phase 10 이후에도 개발을 재개했으며, 최종 코드 기능 개발은 2026-09-21에 마무리했습니다.
 
 ---
 
@@ -165,10 +172,10 @@ npm run test:coverage  # 커버리지 리포트
 |------|------|
 | [`docs/history/retrospective.md`](./docs/history/retrospective.md) ⭐ | 프로젝트 회고록 (기술 결정 흐름, 종료 이유, 배운 것) |
 | [`docs/web/project_overview.md`](./docs/web/project_overview.md) | 전체 현황, 구현 기능, 아키텍처 파일 목록 |
-| [`docs/history/development_log.md`](./docs/history/development_log.md) | Phase 1~10 개발 흐름 로그 |
+| [`docs/history/development_log.md`](./docs/history/development_log.md) | Phase 1~13 개발 흐름 로그 |
 | [`docs/architecture/`](./docs/architecture/) | API/캐시 아키텍처, 네이버 지도 가이드 |
 | [`docs/algorithm/`](./docs/algorithm/) | 장소 검색 엔진 v3, Gaussian Decay 설계 |
 
 ---
 
-*2026-06-14 ~ 2026-08-28 · 개인 프로젝트 · 개발 기간 약 2개월 반*
+*2026-06-14 ~ 2026-09-21 · 개인 프로젝트 · 개발 기간 약 3개월*

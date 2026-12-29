@@ -42,7 +42,7 @@ docs/
 │   └── issues.md                            ← 모바일/웹 버그 & 개선 사항 통합 목록
 │
 └── 📜 history/  (개발 이력)
-    └── development_log.md                   ← Git 커밋 기반 개발 흐름 로그 (Phase 1~9)
+    └── development_log.md                   ← Git 커밋 기반 개발 흐름 로그 (Phase 1~13)
 ```
 
 ---
@@ -106,7 +106,7 @@ AI(Antigravity)와의 효율적인 협업을 위한 4단계 워크플로우 및 
 비전문가를 위한 AI 프롬프팅 실용 가이드. 문제 정의, 작업 순서, 트러블슈팅 상황별 프롬프트 패턴.
 
 ### [devenv_to_server.md](./guides/devenv_to_server.md)
-로컬 개발 환경에서 Vercel 서버까지 배포하는 전체 워크플로우 (dev → Preview 확인 → main 병합 → 정식 배포).
+과거 `devtest` / `main` 기반 개발·Vercel 배포 절차의 보관본. 현재 운영/배포 절차로 사용하기 전에 저장소와 Vercel 설정을 확인해야 합니다.
 
 ---
 
@@ -120,8 +120,8 @@ AI(Antigravity)와의 효율적인 협업을 위한 4단계 워크플로우 및 
 ## 📜 개발 이력 (`docs/history/`)
 
 ### [development_log.md](./history/development_log.md)
-Git 커밋 이력을 기반으로 Phase 1~9까지 개발 흐름, 기능 추가/제거, 주요 기술 도입 이력을 정리한 로그.
+Git 커밋 이력을 기반으로 Phase 1~13 개발 흐름, 기능 추가/제거, 주요 기술 도입 이력을 정리한 로그. Phase 10은 1차 개발 종료 시점이며, 최종 기능 개발은 2026-09-21입니다.
 
 ---
 
-*최종 갱신: 2026-08-17 | OnJourney*
+*최종 갱신: 2026-12-30 | OnJourney*

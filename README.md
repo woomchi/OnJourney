@@ -46,10 +46,10 @@ n개의 경유지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | 기능 | 설명 |
 |------|------|
 | 🗺️ **지도 기반 경유지 관리** | 장소 검색 → 추가 → 드래그 앤 드롭 순서 조정 |
-| 🚌 **구간별 이동 정보** | ODsay 멀티모달(대중교통) + Naver Directions 5(차량) + TMAP(도보) 통합 |
+| 🚌 **구간별 이동 정보** | Kakao Transit(일반 대중교통) + Naver Directions 5(차량) + Kakao Mobility Walking(도보), ODsay 장거리 경로 |
 | 📡 **실시간 도착 정보** | 지하철(서울) · 버스(전국/경기/인천/부산/대전) 실시간 연동 |
 | 🔀 **이동 대안 선택** | 구간별 교통수단 비교·전환, Supabase DB 동기화 |
-| 🚄 **장거리 노선 안내** | KTX / SRT / 시외버스 스케줄 + 예매 링크 자동 생성 |
+| 🚄 **장거리 노선 안내** | 조건에 맞는 ODsay 장거리 경로와 예매처 링크 제공 (열차·버스 시간표 조회는 비활성화) |
 | 📱 **모바일 PWA** | framer-motion 바텀 시트 UX, GPS 트래킹, 오프라인 캐시 |
 | 🌐 **URL 상태 관리** | `useUrlState` — 딥링크 + 브라우저 뒤로가기/앞으로가기 연동 |
 
@@ -73,17 +73,19 @@ n개의 경유지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 ---
 
 ## 아키텍처
-### ODsay 멀티모달 API 통합
+### 경로 탐색 제공자와 ODsay 사용 범위
 
-초기에는 이동 수단(버스, 지하철, 기차, 도보)마다 별도 API를 연쇄 호출하는 방식이었습니다. 특히 기차/시외버스는 터미널↔터미널 구간 정보만 제공되어, 하나의 여정 구간에 대해 ① 터미널까지의 이동 ② 장거리 구간 ③ 도착지까지의 이동, 총 3 * n회 호출이 필요했고 이는 ODsay API 1회 호출횟수 한도 초과를 일으켰습니다.(특히, 환승 횟수가 많은 경우 해당 병목 현상이 빈번히 발생하여 API 호출 실패로 이어졌습니다.) ODsay API 명세를 꼼꼼히 재검토한 끝에 `maasRP` 멀티모달 경로탐색 API로 모든 수단을 단일 요청으로 통합해 이 문제를 해결했습니다.
+현재 일반 대중교통은 Kakao Transit, 차량은 Naver Directions 5, 도보는 Kakao Mobility Walking API를 사용합니다. ODsay는 조건부 장거리 경로 탐색과 버스 노선 메타데이터 등에 한정해 사용하며, 열차·고속/시외버스 운행 시간표 조회는 쿼터 보호를 위해 비활성화되어 있습니다. 장거리 경로에 표시되는 예매처 링크는 제공되지만, 시간표 결과를 제공하는 것은 아닙니다.
 
-### 시간대별 캐시 전략
+### ODsay 멀티모달 API 통합 이력
 
-ODsay 무료 플랜 한도 내에서 데이터 신선도를 유지하기 위해 **평일/주말 × 낮(4h TTL) / 밤(30m TTL)** 4구간 캐시 키를 설계했습니다. 3시간 단위 `departureTime` 그룹화로 캐시 파편화를 최소화했습니다.
+Phase 8 당시에는 이동 수단별 API를 연쇄 호출하던 구조를 ODsay `maasRP` 멀티모달 경로 탐색으로 통합했습니다. 이후 제공자가 바뀌어 현재 일반 대중교통과 도보 경로는 각각 Kakao Transit과 Kakao Mobility Walking API가 담당하고, ODsay 호출은 장거리 경로 등으로 제한되어 있습니다.
 
-### 장소 검색 엔진 v3 (Gaussian Decay 랭킹)
+### 장소 검색 엔진 v3
 
-카카오 로컬 API 기반으로 검색어 패턴 분석(`searchPatternService`), 도보/도심/외곽 scale별 **Gaussian Decay 거리 점수**, `ServiceCategoryTag` 태깅 방식의 멀티 파이프라인 병합 구조를 구현했습니다. 서버 재호출 없이 클라이언트 메모리에서 카테고리 필터링하는 `MapCategoryChips`로 검색 UX를 개선했습니다.
+카카오 로컬 API 기반으로 검색어 패턴 분석(`searchPatternService`), 도보/도심/외곽 scale별 **Gaussian Decay 거리 점수**, `ServiceCategoryTag` 태깅 방식의 멀티 파이프라인 병합 구조를 구현했습니다. 지도 상단의 카테고리 칩은 검색어 바로가기이며, 클릭하면 해당 검색어로 검색을 실행합니다. 결과의 `serviceCategory` 태그를 이용한 클라이언트 메모리 필터는 현재 연결되어 있지 않습니다.
+
+시간대별 ODsay 캐시와 3시간 단위 `departureTime` 그룹화는 초기 경로 탐색 구조의 개발 이력입니다. 현재 경로별 제공자와 캐시 정책은 [API·캐시 구현 기준서](./docs/architecture/full_api_and_cache_architecture.md)를 참고하세요.
 
 ---
 
@@ -136,7 +138,6 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_SUPABASE_URL` / `ANON_KEY` / `SERVICE_ROLE_KEY` | [Supabase](https://supabase.com/) |
 | `SEOUL_SUBWAY_API_KEY` | [서울 열린데이터광장](https://data.seoul.go.kr/) |
 | `REAL_TIME_SUBWAY_LOCATION_API_KEY` | 서울 열린데이터광장 |
-| `TMAP_APP_KEY` | [TMAP Developers](https://tmapapi.sktelecom.com/) |
 | `BUS_DATA_API_KEY` | [공공데이터포털](https://www.data.go.kr/) (전국/경기/부산/인천/대전 버스 통합 인증키) |
 | `SUBWAY_DATA_API_KEY` | [공공데이터포털](https://www.data.go.kr/) (부산/대전 도시철도 시각표 통합 인증키) |
 

@@ -40,8 +40,10 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 
 | API | 용도 | 상태 |
 |-----|------|------|
-| ODsay 대중교통 경로탐색 | 대중교통 경로·폴리라인 | ✅ |
+| Kakao Transit | 일반 대중교통 경로·폴리라인 | ✅ |
 | 네이버 Directions 5 | 차량 경로 (단일/다중 경유지) | ✅ |
+| Kakao Mobility Walking | 일반 도보 경로·폴리라인 | ✅ |
+| ODsay | 조건부 장거리 대중교통 경로, 버스 노선 메타데이터 | ✅ (제한적 사용) |
 | **카카오 로컬 (키워드/카테고리 검색)** | 장소 검색 (네이버 → 카카오로 전환) | ✅ |
 | 서울시 실시간 지하철 API | 지하철 실시간 도착 | ✅ |
 | **서울시 실시간 열차 위치 API** | 열차 위치 조회 및 노선도 뷰 | ✅ |
@@ -50,7 +52,7 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | **부산 시내버스 실시간 API** | 부산 버스 도착 조회 | ✅ |
 | **인천 버스 실시간 API** | 인천 버스 도착 조회 | ✅ |
 | **대전 버스·지하철 실시간 API** | 대전 버스·도시철도 도착 조회 | ✅ |
-| **ODsay maasRP 도보 경로 API** | 실제 도보 경로 탐색 (10km 미만) | ✅ |
+| **Kakao Mobility Walking API** | 실제 도보 경로 탐색 | ✅ |
 
 ### 주요 의존성
 
@@ -83,20 +85,20 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | 드래그 앤 드롭 순서 조정 | ✅ | `@dnd-kit` 기반 / DB 동기화 |
 | 장소/여정 다중 삭제 | ✅ | 편집 모드 체크박스 기반 일괄 삭제 |
 | 지도 마커 연동 | ✅ | 순번 마커, 줌 이동, 그라디언트 핀 |
-| 구간별 실시간 이동 정보 | ✅ | ODsay (대중교통) + Naver Directions 5 (차량) |
+| 구간별 이동 경로 | ✅ | Kakao Transit (일반 대중교통) + Naver Directions 5 (차량) + Kakao Mobility Walking (도보); ODsay는 조건부 장거리 경로 |
 | 이동 경로 시각화 | ✅ | 교통수단별 폴리라인, 방향 화살표, 환승 마커 |
 | 이동 대안 선택 | ✅ | 대중교통/차량/도보 카테고리별 아코디언, DB 동기화 |
 | 상세 경로 안내 패널 | ✅ | 대중교통 step-by-step / 차량 turn-by-turn |
 | 세그먼트/스텝 포커스 | ✅ | 구간 클릭 → 하이라이트 + 줌 인 |
-| 실시간 지하철 도착 정보 | ✅ | ODsay API 기반 (서울교통공사 역간거리 Fallback) |
+| 실시간 지하철 도착 및 시간표 | ✅ | 서울시 실시간 API와 지역별 서비스·로컬 시간표 데이터 |
 | 실시간 버스 도착 정보 | ✅ | TAGO + 경기도 API 이중 조회 |
-| 장거리 노선 (기차/시외버스) | ✅ | KTX/SRT 등, 예매 링크 자동 생성 |
+| 장거리 경로 및 예매처 링크 | ✅ | 조건에 맞는 ODsay 경로와 예매 링크 제공 |
 | 모바일 PWA | ✅ | PWA Manifest + 바텀 시트 (`CustomBottomSheet`) |
-| **도보 경로 (ODsay maasRP API)** | ✅ | 10km 미만 실제 보행 경로 + Fallback |
+| **도보 경로 (Kakao Mobility Walking API)** | ✅ | 실제 보행 경로 + 직선 경로 Fallback |
 | **출발 시간 기반 경로 탐색** | ✅ | `DepartureTimePicker` UI + 3시간 단위 캐시 그룹화 |
 | **지형 분류 (산/해변)** | ✅ | GeoJSON + Turf.js BBox+PIP 2단계 검증 |
 | **검색 패턴 기반 장소 추천** | ✅ | `searchPatternService` + Gaussian Decay 거리 점수 |
-| **검색 결과 카테고리 칩 필터링** | ✅ | `MapCategoryChips` + 클라이언트 메모리 필터링 (서버 재호출 없음) |
+| **카테고리 검색 칩** | ✅ | `MapCategoryChips`가 카테고리 검색어를 설정하고 새 검색을 실행; 결과 태그 기반 클라이언트 필터링은 미연결 |
 | **GPS 트래킹** | ✅ (복구) | `useGPSTracking` hook 재구현 |
 | **지하철 ETA 정밀 파싱** | ✅ | `SubwayMessageParser` (NFD 정규화, 다중 공백/자모 처리) |
 | **클라이언트-서버 시각 동기화** | ✅ | `TimeOffsetManager` (RTT 보정, syncConfidence 산출) |
@@ -108,10 +110,11 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | **여정 공유** | ✅ | `is_public` RLS 확장 + `/share/[journeyId]` SSR 뷰어 + 공유 토글/복사 모달 |
 | **URL 기반 UI 상태 관리** | ✅ | `useUrlState` — 뒤로가기/앞으로가기 + 딥링크 지원 |
 
-### 미완성 기능 (개발 종료로 미구현)
+### 미완성 또는 비활성 기능
 
 | 기능 | 비고 |
 |------|------|
+| 열차·고속/시외버스 운행 시간표 조회 | ODsay 쿼터 보호를 위해 비활성화. 예매처 링크는 제공하지만 시간표 결과는 제공하지 않음 |
 | 여정 후기 기능 | 여정 복수 선택 → 후기 작성 |
 | 여정 캘린더 | 캘린더 뷰에서 일정 시각화 |
 | 택시 모드 | 대중교통/택시/자차 3모드 개편 |
@@ -141,12 +144,13 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | `directions/transit/kakaoTransitService.ts` | 카카오 대중교통 경로 (시내/광역) |
 | `directions/transit/odsayTransitService.ts` | ODsay 장거리/시외 멀티모달 경로 (기차/고속버스/항공) |
 
-| `directions/walk/odsayWalkingService.ts` | ODsay maasRP 도보 경로 API & 상세 선형 파싱 |
+| `directions/walk/kakaoWalkingService.ts` | Kakao Mobility Walking API 도보 경로 |
+| `directions/walk/odsayWalkingService.ts` | ODsay 호환용 도보 경로 서비스 (현재 경로 API에서 미사용) |
 | `directions/walk/walkFallbackService.ts` | 도보 Fallback (직선 거리 기반) |
 | `directionsWaypointsService.ts` | 네이버 NCP 경유지 최적 경로 탐색 |
 | `serverDirectionsService.ts` | 경로 탐색 서비스 파사드 (하위 호환 re-export) |
 | `naverMapRouteService.ts` | 지도 유틸 (폴리라인 렌더러, Haversine) |
-| `subwayService.ts` | 지하철 실시간·시간표 조회 (ODsay) + 정차역 순서 목록 |
+| `subwayService.ts` | 지하철 실시간·시간표 조회 및 정차역 순서 목록 |
 | `subwayRealtimeService.ts` | 지하철 실시간 도착 서비스 (위치 API 조인 ETA 보정) |
 | `subwayPositionService.ts` | 지하철 실시간 열차 위치 서비스 (15초 인메모리 캐시) |
 | `subwayTotalRealtimeService.ts` | 지하철 전역 실시간 통합 서비스 |
@@ -154,7 +158,7 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | `busPositionService.ts` | 버스 실시간 위치 및 노선도 서비스 |
 | `placesService.ts` | 카카오 API 장소 검색 + Gaussian Decay 랭킹 + 멀티 파이프라인 (v3) |
 | `searchPatternService.ts` | 검색어 패턴 분석 + 카테고리 매핑 |
-| `intercityTransitScheduleService.ts` | 장거리 노선(기차/시외버스) 스케줄 |
+| `intercityTransitScheduleService.ts` | 장거리 시간표 응답 (시간표 조회 비활성, 좌표가 있으면 ODsay 첫 구간 경로 조회 가능) |
 | `directionsService.ts` | 경로 탐색 통합 클라이언트 진입점 |
 | `subwayMessageParser.ts` | 지하철 실시간 메시지(`arvlMsg2`) 정밀 파싱 (NFD 정규화, 신뢰도 산출) |
 
@@ -227,16 +231,17 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | `route/TransitGuideList.tsx` | 대중교통 상세 안내 목록 |
 | `map/TransferMarkers.tsx` | 환승 마커 |
 | `map/DirectionalStripes.tsx` | 방향 화살표 폴리라인 |
-| `map/MapCategoryChips.tsx` | 검색 결과 카테고리 필터 칩 |
+| `map/MapCategoryChips.tsx` | 카테고리 검색어 바로가기 칩 |
 | `map/CustomOverlayView.tsx` | 범용 커스텀 오버레이 컴포넌트 |
 
 ### API Routes (`src/app/api/`)
 
 | 라우트 | Method | 설명 |
 |--------|:---:|------|
-| `api/directions/public/` | GET | ODsay 대중교통 경로 (1시간 캐싱, 3시간 버킷 키) |
+| `api/directions/public/` | GET | Kakao Transit 일반 대중교통 경로 |
 | `api/directions/car/` | GET | 차량 + 도보 오케스트레이션 경로 (낮 4h / 밤 30m 동적 TTL) |
-| `api/directions/walk-detail/` | GET | ODsay maasRP 도보 상세 선형 및 길안내 정보 |
+| `api/directions/walk-detail/` | GET | Kakao Mobility Walking 도보 상세 경로 |
+| `api/directions/intercity/` | GET | 조건부 ODsay 장거리 대중교통 경로 |
 | `api/directions-waypoints/` | GET | 네이버 NCP 경유지 포함 차량 경로 |
 | `api/subway/realtime/` | GET | 지하철 역별 실시간 도착 정보 |
 | `api/subway/positions/` | GET | 지하철 노선도 및 실시간 열차 위치 (15초 캐시) |
@@ -245,7 +250,7 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 | `api/bus/positions/` | GET | 버스 실시간 위치 및 노선도 |
 | `api/realtime/bus/[region]/[stationId]/` | GET | 지역별 버스 실시간 도착 통합 |
 | `api/places/` | GET | 카카오 장소 검색 (멀티 파이프라인 + 태깅) |
-| `api/transit/schedule/` | GET | 장거리 노선(기차/고속버스) 스케줄 |
+| `api/transit/schedule/` | GET | 열차·버스 시간표 조회 비활성; 좌표가 있으면 ODsay 첫 구간 경로 조회 |
 | `api/admin/revalidate/` | POST | 관리자 캐시 강제 무효화 |
 | `api/auth/naver/callback/` | GET | 네이버 로그인 OAuth 콜백 |
 
@@ -254,7 +259,8 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 ## 5. 아키텍처 패턴
 
 - **Circuit Breaker**: ODsay API 연속 실패 시 즉시 Fallback 전환 (CLOSED → OPEN → HALF_OPEN)
-- **Rate Limiter**: ODsay 무료 플랜(1,000회/일) 한도 초과 방지
+- **ODsay 요청 속도 제한**: 동시 요청 2건, 요청 시작 간 최소 150ms, 429 응답 시 약 2.5초 쿨다운
+- **ODsay 쿼터 가드**: `/api/directions/intercity`에만 일일 25회 하드캡 적용; 서버리스 인스턴스 간 전역 공유는 보장하지 않음
 - **시간대별 동적 캐싱**: 평일/주말 × 낮(06~23시, 4h TTL) / 밤(23~06시, 30m TTL) 차량 경로 캐시
 - **출발 시간 캐시 그룹화**: 3시간 단위로 rounding(`toKstCacheKeyGroup`) → 캐시 파편화 최소화
 - **다층 인메모리 & 영속 캐싱**:
@@ -305,7 +311,7 @@ n개의 방문지를 추가하고 드래그 앤 드롭으로 순서를 조정하
 - `SubwayMessageParser` 구현 — `arvlMsg2` 메시지 정밀 파싱 (NFD 정규화, 다중 공백/자모 결합 처리, 신뢰도 점수)
 - `TimeOffsetManager` 구현 — 클라이언트-서버 시각 오프셋 동기화 (RTT 보정, ETA 정확도 향상)
 - 장소 검색 엔진 v3 적용 — Drop 방식 → `ServiceCategoryTag` 태깅 방식 전환, 멀티 파이프라인 병합
-- `MapCategoryChips` 컴포넌트 — 검색 결과 카테고리 칩 필터링 (클라이언트 메모리 방식)
+- `MapCategoryChips` 컴포넌트 — 카테고리 검색어 바로가기 (클릭 시 새 검색 실행; 결과 태그 기반 클라이언트 필터링은 미연결)
 - 부산 시내버스 실시간 API 연동 (`BusanBusService`)
 - UI 컴포넌트 대규모 확충: `HorizontalJourneyTimelineBar`, `ActiveJourneySidebar`, `RealtimeArrivalCard`, `SegmentBusRealtimeChip`, `SegmentSubwayRealtimeChip`, `ReliabilityBadge`, `CustomOverlayView` 등
 
